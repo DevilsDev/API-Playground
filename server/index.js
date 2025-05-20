@@ -10,14 +10,34 @@ const asyncHandler = require('./utils/asyncHandler');
 const errorHandler = require('./utils/errorHandler');
 const validate = require('./utils/validation');
 const { Sequelize, DataTypes } = require('sequelize');
-
+const config = require('./config');
+const { sequelize } = require('./models');
+const authRoutes = require('./routes/auth');
+const itemRoutes = require('./routes/items');
 const JWT_SECRET = process.env.JWT_SECRET || 'secretkey';
 const TOKEN_EXPIRY = '1h';
 
-const sequelize = new Sequelize({
-  dialect: 'sqlite',
-  storage: './database.sqlite',
-});
+const env = process.env.NODE_ENV || 'development';
+let sequelize;
+
+if (env === 'production') {
+  const dialect = process.env.DB_DIALECT || 'postgres';
+  sequelize = new Sequelize(
+    process.env.DB_NAME,
+    process.env.DB_USER,
+    process.env.DB_PASS,
+    {
+      host: process.env.DB_HOST,
+      port: process.env.DB_PORT || undefined,
+      dialect,
+    }
+  );
+} else {
+  sequelize = new Sequelize({
+    dialect: 'sqlite',
+    storage: './database.sqlite',
+  });
+}
 
 const User = sequelize.define('User', {
   username: {
@@ -47,7 +67,6 @@ const app = express();
 app.use(cors());
 app.use(bodyParser.json());
 app.use(morgan('dev'));
-
 function authMiddleware(req, res, next) {
   const authHeader = req.headers['authorization'];
   if (!authHeader) return res.status(401).json({ message: 'Missing Authorization header' });
@@ -138,10 +157,18 @@ app.delete(
 );
 
 app.use(errorHandler);
+app.use(authRoutes);
+app.use('/api/items', itemRoutes);
 
-const PORT = process.env.PORT || 3000;
-initDb().then(() => {
-  app.listen(PORT, () => {
-    console.log(`Server listening on port ${PORT}`);
-  });
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ message: 'Internal server error' });
 });
+
+
+(async () => {
+  await sequelize.sync();
+  app.listen(config.PORT, () => {
+    console.log(`Server listening on port ${config.PORT}`);
+  });
+})();

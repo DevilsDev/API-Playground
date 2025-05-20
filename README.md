@@ -19,6 +19,18 @@ npm start
 
 The server listens on port `3000` by default and stores data in `database.sqlite`.
 
+### Production database configuration
+
+When `NODE_ENV=production`, Sequelize connects using environment variables instead of SQLite.
+Set the following variables to configure a PostgreSQL or MySQL database:
+
+- `DB_DIALECT` – `postgres` or `mysql`
+- `DB_HOST` – database host
+- `DB_PORT` – database port
+- `DB_NAME` – database name
+- `DB_USER` – database user
+- `DB_PASS` – database password
+
 ## Authentication Endpoints
 
 ### `POST /register`
