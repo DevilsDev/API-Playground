@@ -4,6 +4,11 @@ const cors = require('cors');
 const morgan = require('morgan');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const { body } = require('express-validator');
+
+const asyncHandler = require('./utils/asyncHandler');
+const errorHandler = require('./utils/errorHandler');
+const validate = require('./utils/validation');
 const { Sequelize, DataTypes } = require('sequelize');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'secretkey';
@@ -56,57 +61,83 @@ function authMiddleware(req, res, next) {
   }
 }
 
-app.post('/register', async (req, res) => {
-  const { username, password } = req.body;
-  if (!username || !password) return res.status(400).json({ message: 'Username and password required' });
-  try {
-    const hashed = await bcrypt.hash(password, 10);
-    const user = await User.create({ username, password: hashed });
+app.post(
+  '/register',
+  [body('username').notEmpty(), body('password').notEmpty()],
+  validate,
+  asyncHandler(async (req, res) => {
+    const { username, password } = req.body;
+    try {
+      const hashed = await bcrypt.hash(password, 10);
+      const user = await User.create({ username, password: hashed });
+      const token = jwt.sign({ id: user.id, username }, JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
+      res.json({ token });
+    } catch (err) {
+      res.status(400).json({ message: 'User exists' });
+    }
+  })
+);
+
+app.post(
+  '/login',
+  [body('username').notEmpty(), body('password').notEmpty()],
+  validate,
+  asyncHandler(async (req, res) => {
+    const { username, password } = req.body;
+    const user = await User.findOne({ where: { username } });
+    if (!user) return res.status(401).json({ message: 'Invalid credentials' });
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
     const token = jwt.sign({ id: user.id, username }, JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
     res.json({ token });
-  } catch (err) {
-    res.status(400).json({ message: 'User exists' });
-  }
-});
+  })
+);
 
-app.post('/login', async (req, res) => {
-  const { username, password } = req.body;
-  const user = await User.findOne({ where: { username } });
-  if (!user) return res.status(401).json({ message: 'Invalid credentials' });
-  const valid = await bcrypt.compare(password, user.password);
-  if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
-  const token = jwt.sign({ id: user.id, username }, JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
-  res.json({ token });
-});
+app.get(
+  '/api/items',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const items = await Item.findAll({ where: { UserId: req.user.id } });
+    res.json(items);
+  })
+);
 
-app.get('/api/items', authMiddleware, async (req, res) => {
-  const items = await Item.findAll({ where: { UserId: req.user.id } });
-  res.json(items);
-});
+app.post(
+  '/api/items',
+  authMiddleware,
+  [body('name').notEmpty()],
+  validate,
+  asyncHandler(async (req, res) => {
+    const item = await Item.create({ ...req.body, UserId: req.user.id });
+    res.status(201).json(item);
+  })
+);
 
-app.post('/api/items', authMiddleware, async (req, res) => {
-  const item = await Item.create({ ...req.body, UserId: req.user.id });
-  res.status(201).json(item);
-});
+app.put(
+  '/api/items/:id',
+  authMiddleware,
+  [body('name').optional().notEmpty()],
+  validate,
+  asyncHandler(async (req, res) => {
+    const item = await Item.findOne({ where: { id: req.params.id, UserId: req.user.id } });
+    if (!item) return res.status(404).json({ message: 'Item not found' });
+    await item.update(req.body);
+    res.json(item);
+  })
+);
 
-app.put('/api/items/:id', authMiddleware, async (req, res) => {
-  const item = await Item.findOne({ where: { id: req.params.id, UserId: req.user.id } });
-  if (!item) return res.status(404).json({ message: 'Item not found' });
-  await item.update(req.body);
-  res.json(item);
-});
+app.delete(
+  '/api/items/:id',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const item = await Item.findOne({ where: { id: req.params.id, UserId: req.user.id } });
+    if (!item) return res.status(404).json({ message: 'Item not found' });
+    await item.destroy();
+    res.status(204).end();
+  })
+);
 
-app.delete('/api/items/:id', authMiddleware, async (req, res) => {
-  const item = await Item.findOne({ where: { id: req.params.id, UserId: req.user.id } });
-  if (!item) return res.status(404).json({ message: 'Item not found' });
-  await item.destroy();
-  res.status(204).end();
-});
-
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ message: 'Internal server error' });
-});
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;
 initDb().then(() => {
