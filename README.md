@@ -11,17 +11,37 @@ cd server
 npm install
 ```
 
-2. Start the server:
+2. (Optional) Configure environment variables by copying `.env.example` to `.env`:
+
+```bash
+cp .env.example .env
+```
+
+3. Start the server:
 
 ```bash
 npm start
 ```
 
-The server listens on port `3000` by default and stores data in `database.sqlite`.
+The server listens on `PORT` (`3000` by default) and stores SQLite data at `DB_STORAGE` (`./database.sqlite` by default).
+
+4. Run the test suite:
+
+```bash
+npm test
+```
+
+### Environment variables
+
+- `PORT` – port to listen on (default: `3000`)
+- `JWT_SECRET` – signing secret for JWTs (**required** when `NODE_ENV=production`)
+- `TOKEN_EXPIRY` – JWT lifetime (default: `1h`)
+- `CORS_ORIGIN` – allowed CORS origin (default: `*`)
+- `DB_STORAGE` – SQLite database file path in development (default: `./database.sqlite`)
 
 ### Production database configuration
 
-When `NODE_ENV=production`, Sequelize connects using environment variables instead of SQLite.
+When `NODE_ENV=production`, Sequelize connects using environment variables instead of SQLite and `JWT_SECRET` must be set.
 Set the following variables to configure a PostgreSQL or MySQL database:
 
 - `DB_DIALECT` – `postgres` or `mysql`
